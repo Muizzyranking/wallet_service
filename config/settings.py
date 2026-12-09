@@ -52,7 +52,12 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.core",
     "apps.wallet",
+    "apps.payouts",
+    "apps.payments",
+    "apps.subscriptions",
+    "apps.notifications",
     "apps.api_keys",
+    "apps.admin_api",
 ]
 
 MIDDLEWARE = [
