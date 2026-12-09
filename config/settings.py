@@ -46,11 +46,13 @@ INSTALLED_APPS = [
     # Third-party
     "corsheaders",
     "ninja_extra",
-    # Local Apps
-    "apps.authentication",
+    "ninja_jwt.token_blacklist",
+    "django_celery_beat",
+    # Local apps
+    "apps.accounts",
+    "apps.core",
     "apps.wallet",
     "apps.api_keys",
-    "apps.core",
 ]
 
 MIDDLEWARE = [
@@ -110,8 +112,11 @@ else:
             "CONN_HEALTH_CHECKS": True,
         }
     }
-}
 
+# ---------------------------------------------------------------------------
+# Auth
+# ---------------------------------------------------------------------------
+AUTH_USER_MODEL = "accounts.User"
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -119,6 +124,7 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 8},
     },
     {
         "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
@@ -128,20 +134,35 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-GOOGLE_CLIENT_ID = config("GOOGLE_CLIENT_ID")
-GOOGLE_CLIENT_SECRET = config("GOOGLE_CLIENT_SECRET")
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+    "django.contrib.auth.hashers.BCryptSHA256PasswordHasher",
+]
+
+AUTHENTICATION_BACKENDS = ["django.contrib.auth.backends.ModelBackend"]
+
+# ---------------------------------------------------------------------------
+# Google OAuth
+# ---------------------------------------------------------------------------
+GOOGLE_CLIENT_ID = config("GOOGLE_CLIENT_ID", default="")
+GOOGLE_CLIENT_SECRET = config("GOOGLE_CLIENT_SECRET", default="")
 GOOGLE_REDIRECT_URI = config(
-    "GOOGLE_REDIRECT_URI", default="http://localhost:8000/api/auth/google/callback"
+    "GOOGLE_REDIRECT_URI", default="http://localhost:3000/auth/google/callback"
 )
 
+# ---------------------------------------------------------------------------
+# JWT
+# ---------------------------------------------------------------------------
 NINJA_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(
-        minutes=config("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", default=3600, cast=int)
+        minutes=config("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", default=30, cast=int)
     ),
     "REFRESH_TOKEN_LIFETIME": timedelta(
         days=config("JWT_REFRESH_TOKEN_EXPIRE_DAYS", default=7, cast=int)
     ),
-    "ROTATE_REFRESH_TOKENS": False,
+    "ROTATE_REFRESH_TOKENS": config("JWT_ROTATE_REFRESH_TOKENS", default=True, cast=bool),
     "BLACKLIST_AFTER_ROTATION": True,
     "UPDATE_LAST_LOGIN": True,
     "ALGORITHM": config("JWT_ALGORITHM", default="HS256"),

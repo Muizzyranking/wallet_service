@@ -4,10 +4,9 @@ from decimal import Decimal
 from typing import List, Optional, Tuple
 
 from asgiref.sync import sync_to_async
-from django.contrib.auth.models import User
 from django.db import transaction
 
-from apps.authentication.models import UserProfile
+from apps.accounts.models import User, UserProfile
 from apps.core.exceptions import APIException
 from apps.wallet.constants import validate_deposit_amount, validate_transfer_amount
 
