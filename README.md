@@ -1,640 +1,397 @@
 # Wallet Service API
 
-A robust backend wallet service built with Django and Django Ninja that enables users to deposit money via Paystack, manage wallet balances, view transaction history, and transfer funds between users. The service supports both JWT authentication (Google OAuth) and API key-based authentication for service-to-service access.
+A Naira wallet backend built with Django, Django Ninja, PostgreSQL, Redis, and Celery. It supports a single NGN wallet per user, ledger-backed balances, wallet-to-wallet transfers, Paystack deposits, merchant payments, bill payments, subscription tracking with reserved funds, notifications, 2FA, transaction PINs, API keys, staff admin APIs, and reconciliation.
 
-## 🚀 Features
+The product name is configurable in one place: `PROJECT_NAME`, `PROJECT_SLUG`, and `PROJECT_DESCRIPTION` in `.env`.
 
-### Authentication & Authorization
-- **Google OAuth Integration** - Sign in with Google to generate JWT tokens
-- **JWT Authentication** - Secure user authentication with access and refresh tokens
-- **API Key System** - Service-to-service authentication with granular permissions
-- **Permission-based Access** - API keys support `deposit`, `transfer`, and `read` permissions
+## Features
 
-### Wallet Operations
-- **Paystack Deposits** - Initialize deposits and receive payment links
-- **Webhook Integration** - Automatic wallet crediting via Paystack webhooks with signature validation
-- **Wallet Transfers** - Send money to other users using their wallet numbers
-- **Balance Management** - View current wallet balance
-- **Transaction History** - Track all deposits and transfers
+### Accounts and security
+- Email/password registration and login with JWT access/refresh tokens
+- Google authorization-code exchange and account linking by verified email
+- Email verification and password reset
+- Google-only accounts cannot use password login/reset; they receive a “continue with Google” email instead
+- TOTP two-factor authentication with recovery codes
+- Optional transaction PIN, required for money movement once set
+- Device sessions, rate limiting, Argon2 password hashing
+- Custom user model with unique email and a 13-digit wallet number
 
-### Security Features
-- **Webhook Signature Validation** - Verifies Paystack webhook authenticity
-- **Idempotent Webhooks** - Prevents double-crediting from duplicate events
-- **Atomic Transfers** - Ensures no partial deductions (all or nothing)
-- **API Key Limits** - Maximum 5 active keys per user
-- **API Key Expiration** - Keys expire based on configured duration (1H, 1D, 1M, 1Y)
-- **Hashed API Keys** - Keys stored as SHA256 hashes for security
+### Wallet and ledger
+- One NGN wallet per user
+- Integer minor units everywhere (kobo)
+- Double-entry ledger with cached wallet balances
+- `held` reserves reduce available balance without moving money
+- Idempotent deposit webhooks
+- Wallet transfers, transaction history, and reconciliation
+- Paystack deposits for NGN
 
-## 📋 Requirements
+### Payments
+- Merchant accounts and single-use payment links
+- Payment intents confirmed from the payer’s wallet
+- Platform fee split between merchant payable and revenue ledger accounts
+- Full and partial refunds
+- Biller directory and bill payments through a stub provider (immediate success)
+- Idempotent payment intent and bill payment requests via `Idempotency-Key`
 
-- Python 3.11+
-- PostgreSQL (or SQLite for development)
-- Paystack Account (test/live)
-- Google OAuth Credentials
+### Subscriptions
+- Subscription tracker for external providers
+- Automatic reminders and reserved funds (holds) before renewal
+- Manual “mark paid” action; optional debit from the wallet
+- No autopay or virtual cards in this MVP
 
-## 🛠️ Installation
+### Payouts
+- Bank account resolution and Paystack recipient creation
+- Withdrawal scaffold with ledger debit, provider transfer, and reversal on failure
+- Gated by `PAYOUTS_ENABLED=False`; set `PAYOUTS_TEST_MODE=True` to exercise the local withdrawal flow without Paystack
 
-### 1. Clone the Repository
+### Operations
+- In-app notifications and email preferences
+- Django admin for all operational models
+- Staff-only admin API mounted under `/api/admin`
+- Avatar upload with Gravatar fallback
+- `health/` endpoint with database check
+- Reconciliation management command
+- Celery beat jobs for subscription reserves and reminders
+- Standard response envelope and global error handlers
+
+## Requirements
+
+- Python 3.13+
+- PostgreSQL
+- Redis (cache, Celery broker, Celery result backend)
+- Paystack account for real NGN deposits
+- Google OAuth credentials for Google sign-in
+
+## Setup
+
+### 1. Install dependencies
+
 ```bash
-git clone <repository-url>
-cd wallet_service
-```
-
-### 2. Install Dependencies with UV
-```bash
-# Install UV if you haven't
 curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Install project dependencies
-uv sync
+uv sync --python 3.13
 ```
 
-### 3. Environment Configuration
-Create a `.env` file in the project root:
+### 2. Configure environment
 
 ```bash
-# Django Settings
-SECRET_KEY=your-secret-key-here
-DEBUG=True
-ALLOWED_HOSTS=localhost,127.0.0.1
-
-# Database (PostgreSQL)
-DB_NAME=wallet_db
-DB_USER=postgres
-DB_PASSWORD=postgres
-DB_HOST=localhost
-DB_PORT=5432
-
-# Google OAuth
-GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=your-client-secret
-GOOGLE_REDIRECT_URI=http://localhost:8000/api/auth/google/callback
-
-# JWT Settings
-JWT_SECRET_KEY=your-jwt-secret-key
-JWT_ALGORITHM=HS256
-JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
-JWT_REFRESH_TOKEN_EXPIRE_DAYS=7
-
-# Paystack
-PAYSTACK_SECRET_KEY=sk_test_xxxxxxxxxxxxxxxxxxxxx
-PAYSTACK_PUBLIC_KEY=pk_test_xxxxxxxxxxxxxxxxxxxxx
-
-# API Settings
-API_KEY_PREFIX=sk_live_
-API_KEY_LENGTH=32
-
-# Application URL
-BASE_URL=http://localhost:8000
-FRONTEND_URL=http://localhost:3000
-
-# CORS
-CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+cp .env.example .env
 ```
 
-### 4. Set Up Google OAuth
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Create a new project or select existing
-3. Enable Google+ API
-4. Create OAuth 2.0 credentials
-5. Add authorized redirect URI: `http://localhost:8000/api/auth/google/callback`
-6. Copy Client ID and Client Secret to `.env`
+Edit `.env`. At minimum set `SECRET_KEY`, `JWT_SECRET_KEY`, database values, `REDIS_URL`, and any provider keys you need. Every supported variable is documented in `.env.example`.
 
-### 5. Set Up Paystack
-1. Sign up at [Paystack](https://dashboard.paystack.com/signup)
-2. Get your test API keys from the dashboard
-3. Add keys to `.env`
+### 3. Database
 
-### 6. Database Setup
+Apply the committed migrations:
+
 ```bash
-# Run migrations
-uv run python manage.py makemigrations
 uv run python manage.py migrate
+```
 
-# Create superuser (optional)
+Create an admin user:
+
+```bash
 uv run python manage.py createsuperuser
 ```
 
-### 7. Run the Server
+### 4. Seed reference data
+
+```bash
+uv run python manage.py seed_subscription_providers
+uv run python manage.py seed_billers
+```
+
+### 5. Static files
+
+Source static files live in `static/`. Collected files go to `staticfiles/`, which WhiteNoise serves in production:
+
+```bash
+uv run python manage.py collectstatic --noinput
+```
+
+For production, set:
+
+```bash
+STATICFILES_STORAGE=whitenoise.storage.CompressedManifestStaticFilesStorage
+```
+
+Uploaded media (`MEDIA_ROOT`) is served by Django only when `DEBUG=True`. In production, serve `/media/` through your web server or object storage.
+
+### 6. Run
+
 ```bash
 uv run python manage.py runserver
 ```
 
-The API will be available at `http://localhost:8000`
+API docs: `http://localhost:8000/api/docs`
 
-## 📚 API Documentation
+OpenAPI schema: `http://localhost:8000/api/openapi.json`
 
-### Interactive API Docs
-Visit `http://localhost:8000/api/docs` for the auto-generated OpenAPI documentation.
+Health: `http://localhost:8000/health/`
 
-### Base URL
-```
-http://localhost:8000/api
-```
+### 7. Celery
 
----
-
-## 🔐 Authentication Endpoints
-
-### 1. Initiate Google Sign-In
-```http
-GET /auth/google
+```bash
+uv run celery -A config worker -l INFO
+uv run celery -A config beat -l INFO
 ```
 
-**Response:**
+Beat jobs reserve funds for due subscriptions and send reminders. The database scheduler is used, so `django_celery_beat` migrations must be applied.
+
+## Response envelope
+
+All API endpoints except the Paystack webhook and the plain `health/` endpoint return:
+
 ```json
 {
-  "authorization_url": "https://accounts.google.com/o/oauth2/v2/auth?..."
+  "message": "Human-readable result",
+  "data": {},
+  "meta": null,
+  "errors": null
 }
 ```
 
-### 2. Google OAuth Callback
-```http
-GET /auth/google/callback?code={code}
-```
+Validation errors use the same envelope with `422` and a list of field errors:
 
-**Response:**
 ```json
 {
-  "access": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "refresh": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "token_type": "Bearer",
-  "user": {
-    "id": 1,
-    "email": "user@example.com",
-    "first_name": "John",
-    "last_name": "Doe",
-    "wallet_number": "1234567890123",
-    "profile_picture": "https://..."
-  }
+  "message": "Validation failed",
+  "data": null,
+  "meta": null,
+  "errors": [
+    {"field": "email", "message": "value is not a valid email address", "code": "value_error"}
+  ]
 }
 ```
 
----
+Paginated list responses put pagination in `meta`:
 
-## 🔑 API Key Management
-
-### 1. Create API Key
-```http
-POST /keys/create
-Authorization: Bearer {jwt_token}
-Content-Type: application/json
-
-{
-  "name": "wallet-service",
-  "permissions": ["deposit", "transfer", "read"],
-  "expiry": "1M"
-}
-```
-
-**Expiry Options:** `1H` (hour), `1D` (day), `1M` (month), `1Y` (year)
-
-**Response:**
 ```json
 {
-  "api_key": "sk_live_abc123xyz...",
-  "expires_at": "2025-01-10T12:00:00Z",
-  "name": "wallet-service",
-  "permissions": ["deposit", "transfer", "read"]
+  "message": "Transactions fetched",
+  "data": [],
+  "meta": {"page": 1, "page_size": 20, "total": 0, "total_pages": 1, "has_next": false, "has_previous": false},
+  "errors": null
 }
 ```
 
-⚠️ **Important:** The API key is only shown once. Store it securely!
+## Authentication
 
-### 2. List API Keys
-```http
-GET /keys/list
-Authorization: Bearer {jwt_token}
-```
+JWT endpoints use `Authorization: Bearer <access>`. Wallet, payment, subscription, notification, payout, and API-key endpoints use JWT. Wallet endpoints also accept `x-api-key: <key>`.
 
-**Response:**
+### Auth endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/auth/register` | Register with email/password |
+| POST | `/api/auth/login` | Login; returns a 2FA challenge if enabled |
+| POST | `/api/auth/refresh` | Rotate refresh token |
+| POST | `/api/auth/logout` | Blacklist refresh token |
+| POST | `/api/auth/google` | Exchange Google authorization code |
+| POST | `/api/auth/2fa/verify` | Complete a 2FA login challenge |
+| GET | `/api/auth/me` | Profile and wallet summaries |
+| POST | `/api/auth/avatar` | Upload an avatar (multipart field `avatar`) |
+| DELETE | `/api/auth/avatar` | Remove the uploaded avatar |
+| POST | `/api/auth/email/verify` | Verify email with token |
+| POST | `/api/auth/email/resend` | Resend verification email |
+| POST | `/api/auth/password/forgot` | Request password reset |
+| POST | `/api/auth/password/reset` | Reset password with token |
+| POST | `/api/auth/password/change` | Change password while signed in |
+| POST | `/api/auth/2fa/setup` | Generate TOTP secret and QR code |
+| POST | `/api/auth/2fa/enable` | Enable 2FA and return recovery codes |
+| POST | `/api/auth/2fa/disable` | Disable 2FA |
+| POST | `/api/auth/pin` | Set or replace transaction PIN |
+| GET | `/api/auth/devices` | List active devices |
+| DELETE | `/api/auth/devices/{id}` | Revoke a device |
+
+### API keys
+
+API keys have permissions `deposit`, `transfer`, `withdraw`, `pay`, and `read`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/api-keys/create` | Create a key (shown once) |
+| POST | `/api/api-keys/rollover` | Replace an expired key |
+| GET | `/api/api-keys/list` | List keys without secrets |
+| POST | `/api/api-keys/revoke` | Revoke a key |
+
+## Wallet endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/wallet/` | List the single NGN wallet |
+| GET | `/api/wallet/balance` | NGN wallet balance |
+| GET | `/api/wallet/transactions` | Paginated transaction history |
+| POST | `/api/wallet/deposits` | Initialize an NGN Paystack deposit |
+| GET | `/api/wallet/deposits/{reference}` | Deposit status |
+| POST | `/api/wallet/transfers` | Transfer to a wallet number |
+| GET | `/api/wallet/transfers/{reference}` | Transfer status |
+| POST | `/api/wallet/paystack/webhook` | Paystack webhook (signature validated) |
+
+Amounts are always integer minor units. A transfer request:
+
 ```json
-[
-  {
-    "id": 1,
-    "name": "wallet-service",
-    "prefix": "sk_live_abc1",
-    "permissions": ["deposit", "transfer", "read"],
-    "expires_at": "2025-01-10T12:00:00Z",
-    "is_revoked": false,
-    "is_expired": false,
-    "is_active": true,
-    "created_at": "2024-12-10T12:00:00Z",
-    "last_used_at": "2024-12-10T14:30:00Z"
-  }
-]
-```
-
-### 3. Revoke API Key
-```http
-POST /keys/revoke
-Authorization: Bearer {jwt_token}
-Content-Type: application/json
-
-{
-  "key_id": 1
-}
-```
-
-**Response:**
-```json
-{
-  "message": "API key revoked successfully"
-}
-```
-
-### 4. Rollover Expired API Key
-```http
-POST /keys/rollover
-Authorization: Bearer {jwt_token}
-Content-Type: application/json
-
-{
-  "expired_key_id": "123",
-  "expiry": "1M"
-}
-```
-
-**Response:**
-```json
-{
-  "api_key": "sk_live_new123xyz...",
-  "expires_at": "2025-02-10T12:00:00Z",
-  "name": "wallet-service",
-  "permissions": ["deposit", "transfer", "read"]
-}
-```
-
----
-
-## 💰 Wallet Endpoints
-
-### Authentication Options
-All wallet endpoints support two authentication methods:
-- **JWT:** `Authorization: Bearer {token}`
-- **API Key:** `x-api-key: {api_key}`
-
-### 1. Initiate Deposit
-```http
-POST /wallet/deposit
-Authorization: Bearer {jwt_token}
-# OR
-x-api-key: {api_key_with_deposit_permission}
-Content-Type: application/json
-
-{
-  "amount": 500000
-}
-```
-
-💡 **Note:** Amount is in **kobo** (1 NGN = 100 kobo). So 500000 kobo = 5000 NGN.
-
-**Response:**
-```json
-{
-  "reference": "TXN-ABC123XYZ456",
-  "authorization_url": "https://checkout.paystack.com/...",
-  "amount": 5000.00
-}
-```
-
-**Flow:**
-1. Call this endpoint to get payment link
-2. Redirect user to `authorization_url`
-3. User completes payment on Paystack
-4. Paystack sends webhook to your server
-5. Wallet is automatically credited
-
-### 2. Check Deposit Status
-```http
-GET /wallet/deposit/{reference}/status
-Authorization: Bearer {jwt_token}
-```
-
-**Response:**
-```json
-{
-  "reference": "TXN-ABC123XYZ456",
-  "status": "success",
-  "amount": 5000.00
-}
-```
-
-**Status Values:** `pending`, `success`, `failed`
-
-⚠️ This endpoint does NOT credit the wallet. Only the webhook credits wallets.
-
-### 3. Get Wallet Balance
-```http
-GET /wallet/balance
-Authorization: Bearer {jwt_token}
-# OR
-x-api-key: {api_key_with_read_permission}
-```
-
-**Response:**
-```json
-{
-  "balance": 15000.00
-}
-```
-
-### 4. Transfer Funds
-```http
-POST /wallet/transfer
-Authorization: Bearer {jwt_token}
-# OR
-x-api-key: {api_key_with_transfer_permission}
-Content-Type: application/json
-
 {
   "wallet_number": "1234567890123",
-  "amount": 300000
+  "amount": 250000,
+  "note": "Lunch",
+  "pin": "1234"
 }
 ```
 
-💡 **Note:** Amount is in **kobo** (300000 kobo = 3000 NGN).
+`pin` is required only if the sender has set a transaction PIN. Send `Idempotency-Key` on money-moving requests to make retries safe.
 
-**Response:**
-```json
-{
-  "status": "success",
-  "message": "Transfer completed",
-  "reference": "TXN-XYZ789ABC123",
-  "amount": 3000.00
-}
+## Payments
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/merchants` | Create a merchant account |
+| GET/PATCH | `/api/merchants/me` | Read or update merchant profile |
+| POST/GET | `/api/merchants/payment-links` | Create or list payment links |
+| GET | `/api/pay/{reference}` | Public payment link details |
+| POST | `/api/payments/intents` | Create a payment intent |
+| POST | `/api/payments/{reference}/confirm` | Pay from wallet |
+| GET | `/api/payments/{reference}` | Payment details |
+| GET | `/api/payments` | Paginated payment history |
+| POST | `/api/payments/{reference}/refund` | Full or partial refund |
+| GET | `/api/bills/providers` | List active billers |
+| POST | `/api/bills/pay` | Pay a bill from wallet |
+| GET | `/api/bills/payments` | Paginated bill payment history |
+
+Payment confirmation debits the payer wallet and credits the merchant payable ledger account plus platform revenue for the configured fee. Refunds reverse the merchant and fee portions proportionally.
+
+## Subscriptions
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/subscriptions/providers` | List providers |
+| GET/POST | `/api/subscriptions` | List or add subscriptions |
+| GET | `/api/subscriptions/summary` | Totals, available balance, shortfall |
+| GET | `/api/subscriptions/upcoming?days=30` | Upcoming renewals |
+| PATCH/DELETE | `/api/subscriptions/{id}` | Update or cancel |
+| POST | `/api/subscriptions/{id}/pause` | Pause |
+| POST | `/api/subscriptions/{id}/resume` | Resume |
+| POST | `/api/subscriptions/{id}/mark-paid` | Record payment; optionally debit wallet |
+
+Subscriptions are a tracker, not autopay. When a renewal is due, a Celery job creates a hold for the amount and sends reminders. `mark-paid` releases the hold for external payments or captures it and debits the wallet when `paid_from_wallet` is true.
+
+## Notifications
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/notifications` | List notifications |
+| POST | `/api/notifications/{id}/read` | Mark one as read |
+| POST | `/api/notifications/read-all` | Mark all as read |
+| GET/PATCH | `/api/notifications/preferences` | Read or update email preferences |
+
+## Payouts
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/payouts/banks` | List banks |
+| POST | `/api/payouts/bank-accounts/resolve` | Resolve account name |
+| GET/POST | `/api/payouts/bank-accounts` | List or add bank accounts |
+| DELETE | `/api/payouts/bank-accounts/{id}` | Remove bank account |
+| POST/GET | `/api/payouts/withdrawals` | Create or list withdrawals |
+| GET | `/api/payouts/withdrawals/{reference}` | Withdrawal status |
+
+Withdrawals are disabled by default. Keep `PAYOUTS_ENABLED=False` until you are ready to move real money. When disabled, `POST /api/payouts/withdrawals` returns `503`. For local development, `PAYOUTS_TEST_MODE=True` simulates bank lookup, account creation, and successful withdrawals without calling Paystack. Never enable test mode in production.
+
+## Staff admin API
+
+All routes require a JWT for a staff or superuser account.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/admin/overview` | Platform totals and daily counts |
+| GET | `/api/admin/users` | Paginated user list with search/filter |
+| GET/PATCH | `/api/admin/users/{id}` | User detail or update |
+| GET | `/api/admin/transactions` | Paginated transaction list |
+| GET | `/api/admin/transactions/{reference}` | Transaction detail |
+| GET | `/api/admin/withdrawals` | Paginated withdrawal list |
+| GET | `/api/admin/withdrawals/{reference}` | Withdrawal detail |
+| GET | `/api/admin/reconciliation` | Wallet cache versus ledger check |
+
+## Email templates
+
+Emails are sent through a provider abstraction. The default `stub` provider records an `EmailLog` and does not make network calls. Replace `APIEmailProvider.send` when you choose a provider.
+
+Templates:
+
+```text
+templates/emails/base.html
+templates/emails/<type>/body.html
+templates/emails/<type>/body.txt
+templates/emails/generic/body.html
+templates/emails/generic/body.txt
 ```
 
-### 5. Transaction History
-```http
-GET /wallet/transactions
-Authorization: Bearer {jwt_token}
-# OR
-x-api-key: {api_key_with_read_permission}
-```
+Specific templates fall back to `generic` when a type-specific body is missing. The email service passes the template context through.
 
-**Response:**
-```json
-{
-  "transactions": [
-    {
-      "id": 1,
-      "type": "deposit",
-      "amount": 5000.00,
-      "status": "success",
-      "reference": "TXN-ABC123",
-      "recipient_wallet_number": null,
-      "created_at": "2025-12-10T10:00:00Z"
-    },
-    {
-      "id": 2,
-      "type": "transfer",
-      "amount": 3000.00,
-      "status": "success",
-      "reference": "TXN-XYZ789",
-      "recipient_wallet_number": "1234567890123",
-      "created_at": "2025-12-10T11:00:00Z"
-    }
-  ],
-  "count": 2
-}
-```
+## Testing
 
----
+The test suite uses in-memory SQLite, eager Celery tasks and a stub email provider:
 
-## 🔔 Webhook Configuration
-
-### Paystack Webhook Setup
-
-#### For Production:
-1. Go to Paystack Dashboard → Settings → Webhooks
-2. Add your webhook URL: `https://yourdomain.com/api/wallet/paystack/webhook`
-3. Paystack will send events to this URL
-
-#### For Local Development (using ngrok):
 ```bash
-# Install ngrok
-brew install ngrok  # macOS
-# or download from https://ngrok.com
-
-# Start your Django server
-python manage.py runserver
-
-# In another terminal, start ngrok
-ngrok http 8000
-
-# Copy the HTTPS URL (e.g., https://abc123.ngrok-free.app)
-# Add to Paystack: https://abc123.ngrok-free.app/api/wallet/paystack/webhook
+DJANGO_SETTINGS_MODULE=config.test_settings uv run pytest -q
 ```
 
-### Webhook Endpoint
-```http
-POST /wallet/paystack/webhook
-x-paystack-signature: {signature}
-```
+Run Django checks:
 
-This endpoint:
-- Validates Paystack signature using your secret key
-- Credits wallet on successful payment
-- Is idempotent (won't credit twice for same transaction)
-
----
-
-## 🧪 Testing
-
-### Manual Webhook Testing
-For testing without ngrok, you can manually process a pending deposit:
-
-**Create `apps/wallet/management/commands/test_webhook.py`:**
-```python
-from django.core.management.base import BaseCommand
-from apps.wallet.services import WalletService
-
-class Command(BaseCommand):
-    help = 'Manually process a pending deposit'
-
-    def add_arguments(self, parser):
-        parser.add_argument('reference', type=str)
-
-    def handle(self, *args, **options):
-        try:
-            txn = WalletService.process_successful_deposit(options['reference'])
-            self.stdout.write(self.style.SUCCESS(f'✅ Credited: {txn.amount} NGN'))
-        except Exception as e:
-            self.stdout.write(self.style.ERROR(f'❌ Error: {str(e)}'))
-```
-
-**Usage:**
 ```bash
-python manage.py test_webhook TXN-ABC123XYZ456
+uv run python manage.py check
 ```
 
-### Complete Test Flow
+Run reconciliation:
+
 ```bash
-# 1. Sign in with Google
-curl http://localhost:8000/api/auth/google
-
-# 2. Create API Key
-curl -X POST http://localhost:8000/api/keys/create \
-  -H "Authorization: Bearer {jwt_token}" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "test-key",
-    "permissions": ["deposit", "transfer", "read"],
-    "expiry": "1M"
-  }'
-
-# 3. Initiate Deposit
-curl -X POST http://localhost:8000/api/wallet/deposit \
-  -H "x-api-key: {api_key}" \
-  -H "Content-Type: application/json" \
-  -d '{"amount": 500000}'
-
-# 4. Complete payment at the authorization_url
-
-# 5. Check Balance
-curl http://localhost:8000/api/wallet/balance \
-  -H "x-api-key: {api_key}"
-
-# 6. Transfer Funds
-curl -X POST http://localhost:8000/api/wallet/transfer \
-  -H "x-api-key: {api_key}" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "wallet_number": "1234567890123",
-    "amount": 300000
-  }'
-
-# 7. View Transactions
-curl http://localhost:8000/api/wallet/transactions \
-  -H "x-api-key: {api_key}"
+uv run python manage.py reconcile_wallets
 ```
 
----
+## Project structure
 
-## 📁 Project Structure
+```text
+config/
+  settings.py          Django, database, cache, Celery, email, static config
+  schema.py            ApiResponse[T], pagination and error schemas
+  urls.py              admin, health, /api
+  test_settings.py     SQLite test settings
 
-```
-wallet_service/
-├── manage.py
-├── pyproject.toml
-├── .env
-├── README.md
-│
-├── config/                      # Project settings
-│   ├── settings.py
-│   ├── urls.py
-│   └── wsgi.py
-│
-├── apps/
-│   ├── authentication/          # Google OAuth + JWT
-│   │   ├── models.py           # UserProfile with wallet_number
-│   │   ├── schemas.py
-│   │   ├── services.py         # Google OAuth logic
-│   │   ├── jwt_utils.py        # JWT token generation
-│   │   └── api.py              # Auth endpoints
-│   │
-│   ├── api_keys/                # API Key management
-│   │   ├── models.py           # APIKey model
-│   │   ├── schemas.py
-│   │   ├── services.py         # Key generation/validation
-│   │   ├── utils.py            # Hashing utilities
-│   │   ├── permissions.py      # Permission validators
-│   │   ├── authentication.py   # Auth backends
-│   │   └── api.py              # API key endpoints
-│   │
-│   ├── wallet/                  # Wallet operations
-│   │   ├── models.py           # Wallet, Transaction models
-│   │   ├── schemas.py
-│   │   ├── services.py         # Business logic
-│   │   ├── paystack.py         # Paystack integration
-│   │   ├── webhook.py          # Webhook validation
-│   │   ├── exceptions.py       # Custom exceptions
-│   │   └── api.py              # Wallet endpoints
-│   │
-│   └── core/                    # Shared utilities
-│       ├── exceptions.py       # APIException
-│       └── ...
+apps/
+  accounts/            custom User, profile, devices, 2FA, PIN, auth API
+  api_keys/            API key models, permissions, auth backend, API
+  core/                APIException, global handlers, pagination, rate limits,
+                       idempotency, email service and templates
+  wallet/              wallets, double-entry ledger, holds, deposits, transfers
+  payments/            merchants, payment links, intents, refunds, bills
+  subscriptions/       providers, subscriptions, reserves, reminders
+  notifications/       in-app notifications and preferences
+  payouts/             bank accounts, withdrawals, Paystack transfers
+
+templates/emails/      HTML and text email templates
+static/                source static files
+staticfiles/           collected static files (generated; gitignored)
+tests/                 API and service tests
 ```
 
----
+## Known limitations / deliberate scope
 
-## 🔒 Security Considerations
+- Email provider is stubbed; set `EMAIL_PROVIDER=api` and implement the provider before relying on delivery.
+- The product is NGN-only; USD and multi-wallet behavior are not supported.
+- Bill payments use a stub provider and mark payments successful immediately.
+- Subscriptions do not autopay and do not issue virtual cards.
+- Withdrawals are gated off by default.
+- Virtual accounts are deferred.
 
-1. **Environment Variables:** Never commit `.env` to version control
-2. **API Keys:** Only shown once during creation - store securely
-3. **Webhook Signature:** Always validated using Paystack secret key
-4. **Atomic Transactions:** Database transactions ensure consistency
-5. **Idempotent Webhooks:** Duplicate events won't credit wallet twice
-6. **Permission Checks:** API keys restricted by assigned permissions
-7. **Balance Validation:** Transfers blocked if insufficient balance
-8. **Key Expiration:** Expired keys automatically rejected
+## Security notes
 
----
+- Never commit `.env`.
+- Use strong unique values for `SECRET_KEY` and `JWT_SECRET_KEY`.
+- Set `DEBUG=False`, secure cookies, and HTTPS redirects in production.
+- Configure `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, and `CORS_ALLOWED_ORIGINS`.
+- Paystack webhooks are verified with the Paystack secret key.
+- Money movement is atomic and ledger-backed; wallet balances are cached projections of ledger entries.
+- Run reconciliation regularly to detect drift.
 
-## 🐛 Common Issues
+## License
 
-### Issue: "Invalid or expired token"
-**Solution:** Refresh your JWT token using the refresh endpoint or sign in again.
-
-### Issue: Webhook signature validation fails
-**Solution:** Ensure you're using `PAYSTACK_SECRET_KEY` (not a separate webhook secret).
-
-### Issue: "Maximum of 5 active API keys allowed"
-**Solution:** Revoke unused API keys before creating new ones.
-
-### Issue: "Insufficient balance" on transfer
-**Solution:** Deposit more funds or reduce transfer amount.
-
-### Issue: Can't find wallet number
-**Solution:** Wallet number is auto-generated during user creation. Check user profile or `/wallet/balance` response.
-
----
-
-## 🚀 Deployment
-
-### Environment Variables
-Update `.env` for production:
-```bash
-DEBUG=False
-ALLOWED_HOSTS=yourdomain.com
-SECRET_KEY=strong-random-secret-key
-PAYSTACK_SECRET_KEY=sk_live_xxxxx  # Use live keys
-```
-
-### Database
-Use PostgreSQL in production:
-```bash
-DB_NAME=wallet_production
-DB_USER=wallet_user
-DB_PASSWORD=strong-password
-DB_HOST=db.example.com
-```
-
-### Webhook URL
-Update Paystack webhook URL to production domain:
-```
-https://yourdomain.com/api/wallet/paystack/webhook
-```
-
----
-
-## 📝 License
-
-MIT License
-
----
-
-## 👥 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
----
-
-## 📧 Support
-
-For issues and questions, please open an issue on GitHub or contact the development team.
-
----
-
-**Built with ❤️ using Django, Django Ninja, and Paystack**
+MIT
