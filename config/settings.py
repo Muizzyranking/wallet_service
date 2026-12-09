@@ -1,16 +1,40 @@
 from datetime import timedelta
 from pathlib import Path
-from decouple import config
+
+import dj_database_url
+from decouple import Csv, config
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# ---------------------------------------------------------------------------
+# Brand / project
+# ---------------------------------------------------------------------------
+PROJECT_NAME = config("PROJECT_NAME", default="Wallet")
+PROJECT_SLUG = config("PROJECT_SLUG", default="wallet")
+PROJECT_DESCRIPTION = config("PROJECT_DESCRIPTION", default="A Naira wallet service.")
+API_VERSION = config("API_VERSION", default="1.0.0")
+SUPPORT_EMAIL = config("SUPPORT_EMAIL", default="support@example.com")
+FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:3000")
+BACKEND_URL = config("BACKEND_URL", default="http://localhost:8000")
 
-SECRET_KEY = config("SECRET_KEY")
-
-DEBUG = config("DEBUG", default=False, cast=bool)
-
-ALLOWED_HOSTS = ["*"]
-
+# ---------------------------------------------------------------------------
+# Core
+# ---------------------------------------------------------------------------
+SECRET_KEY = config("SECRET_KEY", default="insecure-dev-secret-key-change-me")
+DEBUG = config("DEBUG", default=True, cast=bool)
+ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="localhost,127.0.0.1", cast=Csv())
+CSRF_TRUSTED_ORIGINS = config(
+    "CSRF_TRUSTED_ORIGINS",
+    default="http://localhost:3000,http://127.0.0.1:3000",
+    cast=Csv(),
+)
+CORS_ALLOWED_ORIGINS = config(
+    "CORS_ALLOWED_ORIGINS",
+    default="http://localhost:3000,http://127.0.0.1:3000",
+    cast=Csv(),
+)
+CORS_ALLOW_CREDENTIALS = True
+LOG_LEVEL = config("LOG_LEVEL", default="INFO")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -19,8 +43,8 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    ##
-    "ninja",
+    # Third-party
+    "corsheaders",
     "ninja_extra",
     # Local Apps
     "apps.authentication",
@@ -31,6 +55,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -44,7 +70,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
