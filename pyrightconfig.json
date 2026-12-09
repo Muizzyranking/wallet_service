@@ -1,13 +1,8 @@
 {
   "venvPath": ".",
   "venv": ".venv",
+  "pythonVersion": "3.13",
   "typeCheckingMode": "standard",
-  "reportAttributeAccessIssue": "none",
-  "reportUnusedParameter": "none",
-  "reportCallIssue": "none",
-  "reportIncompatibleMethodOverride": "none",
-  "reportGeneralTypeIssues": "none",
-  "reportArgumentType": "none",
-  "reportAssignmentType": "none"
+  "include": ["apps", "config", "tests"],
+  "exclude": ["**/migrations", ".venv", "staticfiles"]
 }
-

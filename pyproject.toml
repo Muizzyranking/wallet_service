@@ -1,21 +1,63 @@
 [project]
 name = "wallet-service"
 version = "0.1.0"
-description = "Add your description here"
+description = "A multi-currency digital wallet service."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 dependencies = [
+    "argon2-cffi>=23.1.0",
+    "celery[redis]>=5.4.0",
     "cryptography>=46.0.3",
+    "dj-database-url>=2.3.0",
     "django>=5.2.4",
+    "django-celery-beat>=2.7.0",
+    "django-cors-headers>=4.6.0",
     "django-ninja>=1.4.3",
     "django-ninja-extra>=0.30.1",
     "django-ninja-jwt[crypto]>=5.3.7",
     "django-stubs>=5.2.2",
+    "email-validator>=2.2.0",
     "google-auth>=2.43.0",
-    "google-auth-httplib2>=0.2.1",
-    "google-auth-oauthlib>=1.2.2",
     "httpx>=0.28.1",
-    "psycopg2-binary>=2.9.11",
+    "psycopg[binary]>=3.2.3",
+    "pyotp>=2.9.0",
+    "python-dateutil>=2.9.0",
     "python-decouple>=3.8",
-    "requests>=2.32.5",
+    "qrcode[pil]>=8.0",
+    "redis>=5.2.0",
+    "requests>=2.32.0",
+    "whitenoise>=6.8.2",
 ]
+
+[dependency-groups]
+dev = [
+    "factory-boy>=3.3.1",
+    "pytest>=8.3.0",
+    "pytest-django>=4.9.0",
+    "respx>=0.22.0",
+    "ruff>=0.8.0",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["test_*.py", "*_test.py"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = [ "E", "F", "I", "B", "UP" ]
+
+ignore = [ "E501", "UP017", "B008", "UP042" ]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"
+
+[tool.ty.rules]
+# Abstract model bases (e.g. BaseModel) define a Meta class that concrete
+# Django models inherit and override. ty flags this as an invalid override.
+invalid-attribute-override = "ignore"
