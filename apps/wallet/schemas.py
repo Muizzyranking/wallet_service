@@ -1,85 +1,66 @@
-from ninja import Schema
-from typing import Optional, List
 from datetime import datetime
-from decimal import Decimal
+from uuid import UUID
+
+from ninja import Schema
+from pydantic import Field
+
+
+class WalletSchema(Schema):
+    id: UUID
+    currency: str
+    balance: int
+    available_balance: int
+    held: int
 
 
 class DepositSchema(Schema):
-    amount: int
-
-    class Config:
-        json_schema_extra = {"example": {"amount": 5000}}
+    amount: int = Field(gt=0, description="Amount in kobo")
+    callback_url: str | None = None
 
 
 class DepositResponseSchema(Schema):
-    """Schema for deposit response"""
-
     reference: str
     authorization_url: str
     amount: int
+    currency: str
+    status: str
 
 
 class DepositStatusSchema(Schema):
-    """Schema for deposit status response"""
-
     reference: str
-    status: str  # success, failed, pending
-    amount: Decimal
+    status: str
+    amount: int
+    currency: str
 
 
 class TransferSchema(Schema):
-    """Schema for transfer request"""
-
-    wallet_number: str
-    amount: Decimal
-
-    class Config:
-        json_schema_extra = {
-            "example": {"wallet_number": "1234567890123", "amount": 3000}
-        }
+    wallet_number: str = Field(min_length=13, max_length=13)
+    amount: int = Field(gt=0, description="Amount in kobo")
+    note: str = Field(default="", max_length=255)
+    pin: str | None = Field(default=None, min_length=4, max_length=6)
 
 
 class TransferResponseSchema(Schema):
-    """Schema for transfer response"""
-
-    status: str
-    message: str
     reference: str
-    amount: Decimal
-
-
-class BalanceSchema(Schema):
-    """Schema for wallet balance"""
-
-    balance: Decimal
+    status: str
+    amount: int
+    currency: str
+    message: str
 
 
 class TransactionSchema(Schema):
-    """Schema for transaction history"""
-
-    id: int
-    transaction_type: str
-    amount: Decimal
-    status: str
+    id: UUID
     reference: str
-    recipient_wallet_number: Optional[str] = None
+    transaction_type: str
+    direction: str
+    amount: int
+    currency: str
+    status: str
+    balance_after: int | None = None
+    counterparty_wallet_number: str | None = None
+    description: str = ""
     created_at: datetime
 
 
-class TransactionListSchema(Schema):
-    """Schema for transaction list response"""
-
-    transactions: List[TransactionSchema]
-    count: int
-
-
-class MessageSchema(Schema):
-    """Generic message response"""
-
-    message: str
-
-
-class ErrorSchema(Schema):
-    """Error response schema"""
-
-    detail: str
+class WebhookResponseSchema(Schema):
+    status: bool
