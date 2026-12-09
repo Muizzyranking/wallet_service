@@ -1,42 +1,83 @@
-PAYSTACK_MIN_AMOUNT = 100
-PAYSTACK_MAX_AMOUNT = 100_000_000
+from decimal import Decimal
 
-MIN_DEPOSIT_AMOUNT = PAYSTACK_MIN_AMOUNT
-MAX_DEPOSIT_AMOUNT = PAYSTACK_MAX_AMOUNT
+from django.conf import settings
 
-MIN_TRANSFER_AMOUNT = 100  # 1 NGN in kobo
-MAX_TRANSFER_AMOUNT = 100_000_000  # 1,000,000 NGN in kobo
+from apps.core.exceptions import APIException
+from apps.wallet.models import Currency
+
+CURRENCY_MINOR_UNITS: dict[str, int] = {
+    Currency.NGN: 100,
+}
 
 
-def validate_deposit_amount(amount: int) -> None:
-    """Validate deposit amount is within Paystack limits"""
-    if amount < MIN_DEPOSIT_AMOUNT:
-        raise ValueError(
-            f"Minimum deposit amount is {MIN_DEPOSIT_AMOUNT} kobo ({MIN_DEPOSIT_AMOUNT / 100} NGN)"
+def supported_currencies() -> list[str]:
+    return [currency for currency in settings.SUPPORTED_CURRENCIES if currency in Currency.values]
+
+
+def validate_currency(currency: str | None = None) -> str:
+    currency = (currency or settings.DEFAULT_CURRENCY).upper()
+    if currency not in Currency.values:
+        raise APIException(f"Unsupported currency: {currency}", 400)
+    if currency not in supported_currencies():
+        raise APIException(f"Currency is not enabled: {currency}", 400)
+    return currency
+
+
+def validate_amount(
+    amount: int,
+    currency: str,
+    *,
+    min_setting: int,
+    max_setting: int,
+    label: str = "amount",
+) -> int:
+    currency = validate_currency(currency)
+    if not isinstance(amount, int):
+        raise APIException(f"{label} must be an integer in minor units", 400)
+    if amount <= 0:
+        raise APIException(f"{label} must be greater than zero", 400)
+    if amount < min_setting:
+        raise APIException(
+            f"Minimum {label} is {min_setting} minor units ({currency})", 400
         )
-    if amount > MAX_DEPOSIT_AMOUNT:
-        raise ValueError(
-            f"Maximum deposit amount is {MAX_DEPOSIT_AMOUNT} kobo ({MAX_DEPOSIT_AMOUNT / 100} NGN)"
+    if amount > max_setting:
+        raise APIException(
+            f"Maximum {label} is {max_setting} minor units ({currency})", 400
         )
+    return amount
 
 
-def validate_transfer_amount(amount: int) -> None:
-    """Validate transfer amount is within limits"""
-    if amount < MIN_TRANSFER_AMOUNT:
-        raise ValueError(
-            f"Minimum transfer amount is {MIN_TRANSFER_AMOUNT} kobo ({MIN_TRANSFER_AMOUNT / 100} NGN)"
-        )
-    if amount > MAX_TRANSFER_AMOUNT:
-        raise ValueError(
-            f"Maximum transfer amount is {MAX_TRANSFER_AMOUNT} kobo ({MAX_TRANSFER_AMOUNT / 100} NGN)"
-        )
+def validate_deposit_amount(amount: int, currency: str = Currency.NGN) -> int:
+    return validate_amount(
+        amount,
+        currency,
+        min_setting=settings.MIN_DEPOSIT_MINOR,
+        max_setting=settings.MAX_DEPOSIT_MINOR,
+        label="deposit amount",
+    )
 
 
-def kobo_to_naira(kobo: int) -> float:
-    """Convert kobo to naira"""
-    return kobo / 100
+def validate_transfer_amount(amount: int, currency: str = Currency.NGN) -> int:
+    return validate_amount(
+        amount,
+        currency,
+        min_setting=settings.MIN_TRANSFER_MINOR,
+        max_setting=settings.MAX_TRANSFER_MINOR,
+        label="transfer amount",
+    )
 
 
-def naira_to_kobo(naira: float) -> int:
-    """Convert naira to kobo"""
-    return int(naira * 100)
+def validate_withdrawal_amount(amount: int, currency: str = Currency.NGN) -> int:
+    return validate_amount(
+        amount,
+        currency,
+        min_setting=settings.MIN_WITHDRAWAL_MINOR,
+        max_setting=settings.MAX_WITHDRAWAL_MINOR,
+        label="withdrawal amount",
+    )
+
+
+def format_minor(amount: int, currency: str = Currency.NGN) -> str:
+    unit = CURRENCY_MINOR_UNITS.get(currency, 100)
+    value = Decimal(amount) / Decimal(unit)
+    return f"{currency} {value:,.2f}"
