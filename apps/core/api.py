@@ -10,8 +10,13 @@ from ninja_extra.exceptions import NotAuthenticated
 from ninja_jwt.exceptions import InvalidToken as NinjaJwtInvalidToken
 
 from apps.accounts.api import router as auth_router
+from apps.admin_api.api import router as admin_api_router
 from apps.api_keys.api import router as api_keys_router
 from apps.core.exceptions import APIException
+from apps.notifications.api import router as notifications_router
+from apps.payments.api import router as payments_router
+from apps.payouts.api import router as payouts_router
+from apps.subscriptions.api import router as subscriptions_router
 from apps.wallet.api import router as wallet_router
 
 logger = logging.getLogger(__name__)
@@ -107,5 +112,10 @@ def handle_unexpected_exception(request, exc: Exception):
 
 
 api.add_router("/auth/", auth_router)
-api.add_router("/api-key/", api_keys_router)
+api.add_router("/admin", admin_api_router)
 api.add_router("/wallet/", wallet_router)
+api.add_router("/payouts/", payouts_router)
+api.add_router("/subscriptions", subscriptions_router)
+api.add_router("/notifications", notifications_router)
+api.add_router("/api-keys/", api_keys_router)
+api.add_router("", payments_router)
