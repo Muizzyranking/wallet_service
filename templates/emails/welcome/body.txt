@@ -1,0 +1,10 @@
+Welcome to {{ brand_name }}
+
+Hi {{ user_name }},
+
+{{ content }}
+
+{{ cta_label }}: {{ cta_url }}
+
+Need help? Contact {{ support_email }}.
+(c) {{ year }} {{ brand_name }}

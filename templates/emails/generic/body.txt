@@ -1,0 +1,10 @@
+{{ title }}
+
+Hi {{ user_name }},
+
+{{ content }}
+
+{% if cta_url %}{{ cta_label }}: {{ cta_url }}{% endif %}
+
+Need help? Contact {{ support_email }}.
+(c) {{ year }} {{ brand_name }}

@@ -1,0 +1,13 @@
+{{ provider_name }} is due soon
+
+Hi {{ user_name }},
+
+Your {{ provider_name }} subscription of {{ amount }} is due on {{ due_date }}
+({{ days_until_due }} day(s) from now).
+
+{% if shortfall %}Your available balance is short by {{ shortfall }}. Add money before the due date to avoid a failed payment.
+{% endif %}
+{{ cta_label }}: {{ cta_url }}
+
+Need help? Contact {{ support_email }}.
+(c) {{ year }} {{ brand_name }}

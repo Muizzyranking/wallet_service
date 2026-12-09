@@ -1,0 +1,14 @@
+This account uses Google sign-in
+
+Hi {{ user_name }},
+
+Your {{ brand_name }} account was created with Google, so it does not have a
+password to reset. Please continue signing in with Google.
+
+Continue with Google: {{ login_url }}
+
+If you want to use email and password instead, sign in with Google first and
+set a password from your account settings.
+
+Need help? Contact {{ support_email }}.
+(c) {{ year }} {{ brand_name }}

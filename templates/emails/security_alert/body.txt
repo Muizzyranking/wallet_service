@@ -1,0 +1,9 @@
+{{ title }}
+
+Hi {{ user_name }},
+
+{{ content }}
+
+If this was not you, contact us immediately at {{ support_email }}.
+
+(c) {{ year }} {{ brand_name }}

@@ -1,0 +1,15 @@
+Verify your email address
+
+Hi {{ user_name }},
+
+Thanks for creating a {{ brand_name }} account. Verify your email address to
+activate your wallet and keep your account secure.
+
+Verify email: {{ verification_url }}
+
+This link expires in {{ expires_in_hours }} hours.
+
+If you did not create this account, you can safely ignore this email.
+
+Need help? Contact {{ support_email }}.
+(c) {{ year }} {{ brand_name }}

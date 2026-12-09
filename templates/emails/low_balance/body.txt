@@ -1,0 +1,11 @@
+Your wallet balance is running low
+
+Hi {{ user_name }},
+
+You have {{ available }} available, but your upcoming subscriptions total
+{{ required }}. Add money to avoid a failed payment.
+
+{{ cta_label }}: {{ cta_url }}
+
+Need help? Contact {{ support_email }}.
+(c) {{ year }} {{ brand_name }}

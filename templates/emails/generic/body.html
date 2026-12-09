@@ -1,0 +1,21 @@
+{% extends "emails/base.html" %}
+
+{% block content %}
+  <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;font-weight:700;color:#0f172a;">
+    {{ title }}
+  </h1>
+
+  <p style="margin:0 0 16px;font-size:16px;line-height:1.7;color:#334155;">
+    Hi {{ user_name }},
+  </p>
+
+  <div style="margin:0 0 24px;font-size:16px;line-height:1.7;color:#334155;">
+    {{ content|safe }}
+  </div>
+
+  {% if cta_url %}
+    <a href="{{ cta_url }}" style="display:inline-block;padding:14px 22px;background-color:#2563eb;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;border-radius:10px;">
+      {{ cta_label }}
+    </a>
+  {% endif %}
+{% endblock %}
