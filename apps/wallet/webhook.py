@@ -1,64 +1,85 @@
 import hashlib
 import hmac
+import json
 import logging
+from typing import Any
 
 from django.conf import settings
 from django.http import HttpRequest
+from django.utils import timezone
 
 from apps.core.exceptions import APIException
-
+from apps.wallet.models import WebhookEvent
+from apps.wallet.services import WalletService
 
 logger = logging.getLogger(__name__)
 
 
 class PaystackWebhookValidator:
-    """Validator for Paystack webhook requests"""
-
     @staticmethod
-    def validate_signature(request: HttpRequest) -> bool:
-        """
-        Validate Paystack webhook signature
-
-        Args:
-            request: Django HttpRequest object
-
-        Returns:
-            bool: True if signature is valid
-        """
+    def validate_signature(request: HttpRequest) -> bytes:
         signature = request.headers.get("x-paystack-signature")
-
         if not signature:
-            logger.warning("Missing Paystack signature in webhook")
-            raise APIException("Missing signature", status_code=400)
+            raise APIException("Missing webhook signature", 400)
 
-        # Get request body
         body = request.body
+        secret_key = settings.PAYSTACK_SECRET_KEY
+        if not secret_key:
+            raise APIException("Paystack is not configured", 503)
+        secret = secret_key.encode("utf-8")
+        expected = hmac.new(secret, body, hashlib.sha512).hexdigest()
 
-        # Calculate expected signature
-        secret = settings.PAYSTACK_SECRET_KEY.encode("utf-8")
-        expected_signature = hmac.new(secret, body, hashlib.sha512).hexdigest()
-        print(secret)
-        print(expected_signature)
+        if not hmac.compare_digest(signature, expected):
+            raise APIException("Invalid webhook signature", 400)
 
-        # Compare signatures
-        is_valid = hmac.compare_digest(signature, expected_signature)
+        return body
 
-        if not is_valid:
-            logger.warning("Invalid Paystack webhook signature")
-            raise APIException("Invalid signature", status_code=400)
 
-        logger.info("Paystack webhook signature validated successfully")
-        return True
+def process_paystack_event(payload: dict[str, Any]) -> WebhookEvent:
+    event_type = payload.get("event", "")
+    data = payload.get("data", {}) or {}
+    event_id = str(
+        data.get("id")
+        or data.get("reference")
+        or hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    )
 
-    @staticmethod
-    def is_duplicate_event(event_id: str) -> bool:
-        """
-        Check if webhook event has already been processed
-        This helps ensure idempotency
+    event, created = WebhookEvent.objects.get_or_create(
+        provider="paystack",
+        event_id=event_id,
+        defaults={
+            "event_type": event_type,
+            "payload": payload,
+            "signature_valid": True,
+        },
+    )
+    if not created and event.processed_at is not None:
+        logger.info("Ignoring duplicate webhook event %s", event_id)
+        return event
 
-        For now, we'll use transaction reference as the unique identifier
-        You could implement a more sophisticated caching/tracking system
-        """
-        # TODO: Implement caching or database tracking of processed events
-        # For now, we rely on the database unique constraint on reference
-        return False
+    try:
+        if event_type == "charge.success":
+            reference = data.get("reference")
+            if reference and data.get("status") == "success":
+                WalletService.process_deposit(reference, data)
+
+        elif event_type in {"transfer.success", "transfer.failed", "transfer.reversed"}:
+            from apps.payouts.services import PayoutService
+
+            PayoutService.process_transfer_webhook(event_type, data)
+
+        elif event_type in {"refund.processed", "refund.failed"}:
+            from apps.payments.services import PaymentService
+
+            PaymentService.process_refund_webhook(event_type, data)
+
+        event.processed_at = timezone.now()
+        event.error = ""
+        event.save(update_fields=["processed_at", "error"])
+    except Exception as exc:
+        logger.exception("Paystack webhook processing failed: %s", event_id)
+        event.error = str(exc)[:4000]
+        event.save(update_fields=["error"])
+        raise
+
+    return event
