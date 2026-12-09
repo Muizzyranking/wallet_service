@@ -1,6 +1,12 @@
-from django.contrib.auth.models import User
+import logging
+from uuid import UUID
+
 from django.db import transaction
 from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.core.exceptions import APIException, NotFound
+
 from .models import APIKey
 from .utils import (
     generate_api_key,
@@ -8,8 +14,6 @@ from .utils import (
     parse_expiry_to_datetime,
     validate_permissions,
 )
-from typing import Tuple, Optional
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +35,7 @@ class APIKeyService:
     @transaction.atomic
     def create_api_key(
         user: User, name: str, permissions: list[str], expiry: str
-    ) -> Tuple[APIKey, str]:
+    ) -> tuple[APIKey, str]:
         """
         Create a new API key for a user
         Returns: (APIKey instance, plain_key)
@@ -40,8 +44,9 @@ class APIKeyService:
 
         active_count = APIKeyService.count_active_keys(user)
         if active_count >= APIKeyService.MAX_ACTIVE_KEYS:
-            raise ValueError(
-                f"Maximum of {APIKeyService.MAX_ACTIVE_KEYS} active API keys allowed"
+            raise APIException(
+                f"Maximum of {APIKeyService.MAX_ACTIVE_KEYS} active API keys allowed",
+                400,
             )
 
         expires_at = parse_expiry_to_datetime(expiry)
@@ -62,7 +67,7 @@ class APIKeyService:
         return api_key, plain_key
 
     @staticmethod
-    def validate_api_key(key: str) -> Optional[APIKey]:
+    def validate_api_key(key: str) -> APIKey | None:
         """
         Validate an API key and return the APIKey instance if valid
         Returns None if invalid
@@ -96,24 +101,25 @@ class APIKeyService:
     @staticmethod
     @transaction.atomic
     def rollover_api_key(
-        user: User, expired_key_id: str, new_expiry: str
-    ) -> Tuple[APIKey, str]:
+        user: User, expired_key_id: UUID, new_expiry: str
+    ) -> tuple[APIKey, str]:
         """
         Rollover an expired API key with the same permissions
         Returns: (new APIKey instance, plain_key)
         """
         try:
             old_key = APIKey.objects.get(id=expired_key_id, user=user)
-        except APIKey.DoesNotExist:
-            raise ValueError("API key not found or does not belong to you")
+        except APIKey.DoesNotExist as exc:
+            raise NotFound("API key not found or does not belong to you") from exc
 
         if not old_key.is_expired:
-            raise ValueError("Can only rollover expired keys")
+            raise APIException("Can only rollover expired keys", 400)
 
         active_count = APIKeyService.count_active_keys(user)
         if active_count >= APIKeyService.MAX_ACTIVE_KEYS:
-            raise ValueError(
-                f"Maximum of {APIKeyService.MAX_ACTIVE_KEYS} active API keys allowed"
+            raise APIException(
+                f"Maximum of {APIKeyService.MAX_ACTIVE_KEYS} active API keys allowed",
+                400,
             )
 
         # Create new key with same permissions
@@ -129,17 +135,17 @@ class APIKeyService:
         return new_key, plain_key
 
     @staticmethod
-    def revoke_api_key(user: User, key_id: int) -> None:
+    def revoke_api_key(user: User, key_id: UUID) -> None:
         """
         Revoke an API key
         """
         try:
             api_key = APIKey.objects.get(id=key_id, user=user)
-        except APIKey.DoesNotExist:
-            raise ValueError("API key not found or does not belong to you")
+        except APIKey.DoesNotExist as exc:
+            raise NotFound("API key not found or does not belong to you") from exc
 
         if api_key.is_revoked:
-            raise ValueError("API key is already revoked")
+            raise APIException("API key is already revoked", 400)
 
         api_key.revoke()
         logger.info(f"API key revoked for user {user.email}: {api_key.name}")
