@@ -1,4 +1,5 @@
 from django.contrib import admin
+
 from .models import APIKey
 
 
@@ -27,8 +28,6 @@ class APIKeyAdmin(admin.ModelAdmin):
         ("Timestamps", {"fields": ("created_at", "updated_at", "last_used_at")}),
     )
 
+    @admin.display(boolean=True, description="Active")
     def is_active(self, obj):
         return obj.is_active
-
-    is_active.boolean = True
-    is_active.short_description = "Active"

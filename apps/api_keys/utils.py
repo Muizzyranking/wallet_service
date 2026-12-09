@@ -1,8 +1,11 @@
-import secrets
 import hashlib
-from django.conf import settings
+import secrets
 from datetime import datetime, timedelta
+
+from django.conf import settings
 from django.utils import timezone
+
+from apps.core.exceptions import APIException
 
 
 def hash_api_key(key: str) -> str:
@@ -36,13 +39,13 @@ def parse_expiry_to_datetime(expiry: str) -> datetime:
     expiry = expiry.upper().strip()
 
     if not expiry or len(expiry) < 2:
-        raise ValueError("Invalid expiry format. Use: 1H, 1D, 1M, or 1Y")
+        raise APIException("Invalid expiry format. Use: 1H, 1D, 1M, or 1Y")
 
     try:
         number = int(expiry[:-1])
         unit = expiry[-1]
-    except (ValueError, IndexError):
-        raise ValueError("Invalid expiry format. Use: 1H, 1D, 1M, or 1Y")
+    except (ValueError, IndexError) as exc:
+        raise APIException("Invalid expiry format. Use: 1H, 1D, 1M, or 1Y") from exc
 
     now = timezone.now()
 
@@ -55,7 +58,7 @@ def parse_expiry_to_datetime(expiry: str) -> datetime:
     elif unit == "Y":
         return now + timedelta(days=number * 365)
     else:
-        raise ValueError(
+        raise APIException(
             "Invalid expiry unit. Use: H (hour), D (day), M (month), or Y (year)"
         )
 
@@ -64,13 +67,13 @@ def validate_permissions(permissions: list[str]) -> None:
     """
     Validate that permissions are valid
     """
-    valid_permissions = {"deposit", "transfer", "read"}
+    valid_permissions = {"deposit", "transfer", "withdraw", "pay", "read"}
     invalid = set(permissions) - valid_permissions
 
     if invalid:
-        raise ValueError(
+        raise APIException(
             f"Invalid permissions: {', '.join(invalid)}. Valid options: {', '.join(valid_permissions)}"
         )
 
     if not permissions:
-        raise ValueError("At least one permission is required")
+        raise APIException("At least one permission is required")

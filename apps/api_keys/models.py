@@ -1,10 +1,14 @@
-from django.db import models
-from django.contrib.auth.models import User
+from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db import models
+
+from apps.core.models import BaseModel
 
 
-class APIKey(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="api_keys")
+class APIKey(BaseModel):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="api_keys"
+    )
     name = models.CharField(max_length=100, help_text="Friendly name for the API key")
     key_hash = models.CharField(max_length=128, unique=True, db_index=True)
     prefix = models.CharField(
@@ -18,7 +22,6 @@ class APIKey(models.Model):
     )
     expires_at = models.DateTimeField(db_index=True)
     is_revoked = models.BooleanField(default=False, db_index=True)
-    created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     last_used_at = models.DateTimeField(null=True, blank=True)
 
@@ -35,7 +38,7 @@ class APIKey(models.Model):
         return f"{self.name} ({self.prefix}***) - {self.user.email}"
 
     def clean(self):
-        valid_permissions = {"deposit", "transfer", "read"}
+        valid_permissions = {"deposit", "transfer", "withdraw", "pay", "read"}
         if self.permissions:
             invalid = set(self.permissions) - valid_permissions
             if invalid:

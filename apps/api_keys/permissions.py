@@ -2,7 +2,13 @@ from .models import APIKey
 
 
 class PermissionValidator:
-    VALID_PERMISSIONS = {"deposit", "transfer", "read"}
+    VALID_PERMISSIONS = {
+        "deposit",
+        "transfer",
+        "withdraw",
+        "pay",
+        "read",
+    }
 
     @staticmethod
     def validate_permission(api_key: APIKey, required_permission: str) -> bool:
