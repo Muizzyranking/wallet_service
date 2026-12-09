@@ -158,37 +158,161 @@ NINJA_JWT = {
     "JTI_CLAIM": "jti",
 }
 
-PAYSTACK_SECRET_KEY = config("PAYSTACK_SECRET_KEY")
-PAYSTACK_PUBLIC_KEY = config("PAYSTACK_PUBLIC_KEY", default="")
-PAYSTACK_WEBHOOK_SECRET = config("PAYSTACK_WEBHOOK_SECRET", default="")
+# ---------------------------------------------------------------------------
+# Cache / Redis
+# ---------------------------------------------------------------------------
+REDIS_URL = config("REDIS_URL", default="redis://localhost:6379/0")
+CACHE_KEY_PREFIX = config("CACHE_KEY_PREFIX", default=PROJECT_SLUG)
 
+if REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+            "KEY_PREFIX": CACHE_KEY_PREFIX,
+        }
+    }
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "wallet-locmem",
+        }
+    }
+
+# ---------------------------------------------------------------------------
+# Celery
+# ---------------------------------------------------------------------------
+CELERY_BROKER_URL = config("CELERY_BROKER_URL", default="redis://localhost:6379/1")
+CELERY_RESULT_BACKEND = config("CELERY_RESULT_BACKEND", default="redis://localhost:6379/2")
+CELERY_TASK_ALWAYS_EAGER = config("CELERY_TASK_ALWAYS_EAGER", default=DEBUG, cast=bool)
+CELERY_TASK_EAGER_PROPAGATES = DEBUG
+CELERY_TIMEZONE = "UTC"
+CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
+
+# ---------------------------------------------------------------------------
+# Static / media
+# ---------------------------------------------------------------------------
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [BASE_DIR / "static"] if (BASE_DIR / "static").exists() else []
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": config(
+            "STATICFILES_STORAGE",
+            default="django.contrib.staticfiles.storage.StaticFilesStorage",
+        )
+    },
+}
+
+# ---------------------------------------------------------------------------
+# Email (API provider)
+# ---------------------------------------------------------------------------
+EMAIL_PROVIDER = config("EMAIL_PROVIDER", default="stub")
+EMAIL_API_URL = config("EMAIL_API_URL", default="")
+EMAIL_API_KEY = config("EMAIL_API_KEY", default="")
+EMAIL_FROM = config("EMAIL_FROM", default="no-reply@example.com")
+EMAIL_FROM_NAME = config("EMAIL_FROM_NAME", default=PROJECT_NAME)
+EMAIL_TIMEOUT = config("EMAIL_TIMEOUT", default=10, cast=int)
+DEFAULT_FROM_EMAIL = f"{EMAIL_FROM_NAME} <{EMAIL_FROM}>"
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+# ---------------------------------------------------------------------------
+# Money
+# ---------------------------------------------------------------------------
+DEFAULT_CURRENCY = "NGN"
+SUPPORTED_CURRENCIES = ["NGN"]
+MIN_DEPOSIT_MINOR = config("MIN_DEPOSIT_MINOR", default=100, cast=int)
+MAX_DEPOSIT_MINOR = config("MAX_DEPOSIT_MINOR", default=100_000_000, cast=int)
+MIN_TRANSFER_MINOR = config("MIN_TRANSFER_MINOR", default=100, cast=int)
+MAX_TRANSFER_MINOR = config("MAX_TRANSFER_MINOR", default=100_000_000, cast=int)
+MIN_WITHDRAWAL_MINOR = config("MIN_WITHDRAWAL_MINOR", default=100, cast=int)
+MAX_WITHDRAWAL_MINOR = config("MAX_WITHDRAWAL_MINOR", default=100_000_000, cast=int)
+
+# ---------------------------------------------------------------------------
+# Paystack
+# ---------------------------------------------------------------------------
+PAYSTACK_SECRET_KEY = config("PAYSTACK_SECRET_KEY", default="")
+PAYSTACK_PUBLIC_KEY = config("PAYSTACK_PUBLIC_KEY", default="")
+PAYSTACK_BASE_URL = config("PAYSTACK_BASE_URL", default="https://api.paystack.co")
+
+# ---------------------------------------------------------------------------
+# Payouts
+# ---------------------------------------------------------------------------
+PAYOUTS_ENABLED = config("PAYOUTS_ENABLED", default=False, cast=bool)
+PAYOUTS_TEST_MODE = config("PAYOUTS_TEST_MODE", default=False, cast=bool)
+
+# ---------------------------------------------------------------------------
+# API keys
+# ---------------------------------------------------------------------------
 API_KEY_PREFIX = config("API_KEY_PREFIX", default="sk_live_")
 API_KEY_LENGTH = config("API_KEY_LENGTH", default=32, cast=int)
 
+# ---------------------------------------------------------------------------
+# Rate limiting / idempotency
+# ---------------------------------------------------------------------------
+RATE_LIMIT_WINDOW_SECONDS = config("RATE_LIMIT_WINDOW_SECONDS", default=300, cast=int)
+RATE_LIMIT_LOGIN = config("RATE_LIMIT_LOGIN", default=10, cast=int)
+RATE_LIMIT_REGISTER = config("RATE_LIMIT_REGISTER", default=5, cast=int)
+RATE_LIMIT_GOOGLE = config("RATE_LIMIT_GOOGLE", default=10, cast=int)
+RATE_LIMIT_PASSWORD_RESET = config("RATE_LIMIT_PASSWORD_RESET", default=5, cast=int)
+RATE_LIMIT_EMAIL_VERIFY = config("RATE_LIMIT_EMAIL_VERIFY", default=10, cast=int)
+IDEMPOTENCY_TTL_HOURS = config("IDEMPOTENCY_TTL_HOURS", default=24, cast=int)
+
+# ---------------------------------------------------------------------------
+# Logging
+# ---------------------------------------------------------------------------
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "%(asctime)s %(levelname)s %(name)s %(message)s",
+        },
+    },
     "handlers": {
         "console": {
             "class": "logging.StreamHandler",
+            "formatter": "verbose",
         },
     },
     "root": {
         "handlers": ["console"],
-        "level": "INFO",
+        "level": LOG_LEVEL,
+    },
+    "loggers": {
+        "django.request": {
+            "handlers": ["console"],
+            "level": "WARNING",
+            "propagate": False,
+        },
+        "apps": {
+            "handlers": ["console"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
     },
 }
 
+# ---------------------------------------------------------------------------
+# Localisation / static defaults
+# ---------------------------------------------------------------------------
 LANGUAGE_CODE = "en-us"
-
 TIME_ZONE = "UTC"
-
 USE_I18N = True
-
 USE_TZ = True
-
-STATIC_URL = "/static/"
-STATIC_ROOT = BASE_DIR / "static"
-
-
+APPEND_SLASH = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# ---------------------------------------------------------------------------
+# Production security (driven by env)
+# ---------------------------------------------------------------------------
+# SECURE_SSL_REDIRECT = config("SECURE_SSL_REDIRECT", default=False, cast=bool)
+# SESSION_COOKIE_SECURE = config("SESSION_COOKIE_SECURE", default=False, cast=bool)
+# CSRF_COOKIE_SECURE = config("CSRF_COOKIE_SECURE", default=False, cast=bool)
+# SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# USE_X_FORWARDED_HOST = True
