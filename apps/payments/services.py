@@ -197,7 +197,6 @@ class PaymentService:
         with transaction.atomic():
             intent = (
                 PaymentIntent.objects.select_for_update()
-                .select_related("merchant", "payment_link")
                 .filter(reference=reference)
                 .first()
             )
